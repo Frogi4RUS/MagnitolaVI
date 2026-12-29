@@ -2,48 +2,57 @@
 name: Build FI4 Magnitola VI
 
 on:
-  push:
   workflow_dispatch:
+  push:
 
 jobs:
   build:
     runs-on: windows-latest
 
     steps:
-      - name: Download repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Extract source ZIP
         shell: pwsh
         run: |
-          Expand-Archive `
-            -LiteralPath "FI4MagnitolaVI-GitHub-Source.zip" `
-            -DestinationPath "source" `
-            -Force
+          $zip = "FI4MagnitolaVI-GitHub-Source-fixed.zip"
+
+          if (!(Test-Path $zip)) {
+            throw "Source archive not found!"
+          }
+
+          Expand-Archive -Path $zip -DestinationPath source -Force
 
       - name: Configure CMake
         run: cmake -S source -B build -A x64
 
-      - name: Compile ASI
+      - name: Build ASI
         run: cmake --build build --config Release
 
-      - name: Check ASI
+      - name: Find ASI
         shell: pwsh
         run: |
-          if (!(Test-Path "build/Release/FI4MagnitolaVI.asi")) {
-            throw "ASI file was not created!"
+          $asi = Get-ChildItem -Path build -Filter "*.asi" -Recurse |
+            Select-Object -First 1
+
+          if (!$asi) {
+            throw "ASI file was not generated!"
           }
 
-      - name: Create release ZIP
+          New-Item -ItemType Directory -Force -Path release
+          Copy-Item $asi.FullName "release/FI4MagnitolaVI.asi"
+
+      - name: Create ZIP
         shell: pwsh
         run: |
           Compress-Archive `
-            -Path "build/Release/FI4MagnitolaVI.asi" `
-            -DestinationPath "FI4MagnitolaVI.zip" `
+            -Path "release/FI4MagnitolaVI.asi" `
+            -DestinationPath "FI4MagnitolaVI-FINAL.zip" `
             -Force
 
-      - name: Upload finished mod
+      - name: Upload final mod
         uses: actions/upload-artifact@v4
         with:
           name: FI4MagnitolaVI-FINAL
-          path: FI4MagnitolaVI.zip
+          path: FI4MagnitolaVI-FINAL.zip
